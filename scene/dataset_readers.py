@@ -83,8 +83,9 @@ def getCameraFocals(intr):
 
     return focal_length_x, focal_length_y
 
-def readColmapCameras(cam_extrinsics, cam_intrinsics, depths_params, images_folder, depths_folder, test_cam_names_list):
+def readColmapCameras(cam_extrinsics, cam_intrinsics, depths_params, images_folder, depths_folder, test_cam_names_list, excluded_cam_names=None):
     cam_infos = []
+    excluded_cam_names = excluded_cam_names or set()
     for idx, key in enumerate(cam_extrinsics):
         sys.stdout.write('\r')
         # the exact output you're looking for:
@@ -114,6 +115,12 @@ def readColmapCameras(cam_extrinsics, cam_intrinsics, depths_params, images_fold
 
         image_path = os.path.join(images_folder, extr.name)
         image_name = extr.name
+        if image_name in excluded_cam_names:
+            continue
+        if not os.path.exists(image_path):
+            # Some custom datasets keep test frames in COLMAP metadata but remove them from train/images.
+            print(f"\nWarning: image file not found, skipping camera '{image_name}' at '{image_path}'")
+            continue
         depth_path = os.path.join(depths_folder, f"{extr.name[:-n_remove]}.png") if depths_folder != "" else ""
 
         cam_info = CameraInfo(uid=uid, R=R, T=T, FovY=FovY, FovX=FovX, depth_params=depth_params,
@@ -149,7 +156,7 @@ def storePly(path, xyz, rgb):
     ply_data = PlyData([vertex_element])
     ply_data.write(path)
 
-def readColmapSceneInfo(path, images, depths, eval, train_test_exp, llffhold=8):
+def readColmapSceneInfo(path, images, depths, eval, train_test_exp, llffhold=8, excluded_cam_names=None):
     try:
         cameras_extrinsic_file = os.path.join(path, "sparse/0", "images.bin")
         cameras_intrinsic_file = os.path.join(path, "sparse/0", "cameras.bin")
@@ -201,7 +208,8 @@ def readColmapSceneInfo(path, images, depths, eval, train_test_exp, llffhold=8):
     cam_infos_unsorted = readColmapCameras(
         cam_extrinsics=cam_extrinsics, cam_intrinsics=cam_intrinsics, depths_params=depths_params,
         images_folder=os.path.join(path, reading_dir), 
-        depths_folder=os.path.join(path, depths) if depths != "" else "", test_cam_names_list=test_cam_names_list)
+        depths_folder=os.path.join(path, depths) if depths != "" else "", test_cam_names_list=test_cam_names_list,
+        excluded_cam_names=excluded_cam_names)
     cam_infos = sorted(cam_infos_unsorted.copy(), key = lambda x : x.image_name)
 
     train_cam_infos = [c for c in cam_infos if train_test_exp or not c.is_test]
@@ -274,7 +282,23 @@ def readPhase1SceneInfo(path, images, depths, eval, train_test_exp, llffhold=8):
     train_path = os.path.join(path, "train")
     test_path = os.path.join(path, "test")
 
-    train_scene_info = readColmapSceneInfo(train_path, images, depths, False, train_test_exp, llffhold)
+    phase1_test_image_names = set()
+    if eval:
+        test_poses_file = os.path.join(test_path, "test_poses.csv")
+        if os.path.exists(test_poses_file):
+            with open(test_poses_file, newline="") as csv_file:
+                reader = csv.DictReader(csv_file)
+                phase1_test_image_names = {row["image_name"] for row in reader}
+
+    train_scene_info = readColmapSceneInfo(
+        train_path,
+        images,
+        depths,
+        False,
+        train_test_exp,
+        llffhold,
+        excluded_cam_names=phase1_test_image_names,
+    )
 
     test_cam_infos = []
     if eval:
