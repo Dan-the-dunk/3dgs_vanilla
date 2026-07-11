@@ -248,11 +248,14 @@ def readPhase1TestCameras(test_poses_file, test_images_folder):
         for idx, row in enumerate(reader):
             image_name = row["image_name"]
             image_path = os.path.join(test_images_folder, image_name)
+            if not os.path.exists(image_path):
+                print(f"\nWarning: test image file not found at '{image_path}'")
 
             qvec = np.array([float(row["qw"]), float(row["qx"]), float(row["qy"]), float(row["qz"])])
-            rotation_c2w = qvec2rotmat(qvec)
-            camera_center = np.array([float(row["tx"]), float(row["ty"]), float(row["tz"])])
-            translation_w2c = -rotation_c2w.transpose() @ camera_center
+            # Phase 1 test_poses.csv stores the same COLMAP-style extrinsics as images.bin:
+            # qvec is world-to-camera rotation, and tx/ty/tz are the translation vector.
+            rotation_c2w = qvec2rotmat(qvec).transpose()
+            translation_w2c = np.array([float(row["tx"]), float(row["ty"]), float(row["tz"])])
 
             fx = float(row["fx"])
             fy = float(row["fy"])
@@ -283,12 +286,11 @@ def readPhase1SceneInfo(path, images, depths, eval, train_test_exp, llffhold=8):
     test_path = os.path.join(path, "test")
 
     phase1_test_image_names = set()
-    if eval:
-        test_poses_file = os.path.join(test_path, "test_poses.csv")
-        if os.path.exists(test_poses_file):
-            with open(test_poses_file, newline="") as csv_file:
-                reader = csv.DictReader(csv_file)
-                phase1_test_image_names = {row["image_name"] for row in reader}
+    test_poses_file = os.path.join(test_path, "test_poses.csv")
+    if os.path.exists(test_poses_file):
+        with open(test_poses_file, newline="") as csv_file:
+            reader = csv.DictReader(csv_file)
+            phase1_test_image_names = {row["image_name"] for row in reader}
 
     train_scene_info = readColmapSceneInfo(
         train_path,
@@ -301,8 +303,7 @@ def readPhase1SceneInfo(path, images, depths, eval, train_test_exp, llffhold=8):
     )
 
     test_cam_infos = []
-    if eval:
-        test_poses_file = os.path.join(test_path, "test_poses.csv")
+    if os.path.exists(test_poses_file):
         test_images_folder = os.path.join(test_path, "images")
         test_cam_infos = readPhase1TestCameras(test_poses_file, test_images_folder)
 
