@@ -18,7 +18,11 @@ import cv2
 WARNED = False
 
 def loadCam(args, id, cam_info, resolution_scale, is_nerf_synthetic, is_test_dataset):
-    image = Image.open(cam_info.image_path)
+    try:
+        image = Image.open(cam_info.image_path)
+    except FileNotFoundError:
+        print(f"Warning: image not found at '{cam_info.image_path}', using blank image")
+        image = Image.new("RGB", (cam_info.width, cam_info.height), (0, 0, 0))
 
     if cam_info.depth_path != "":
         try:
