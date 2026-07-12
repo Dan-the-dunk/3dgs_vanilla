@@ -249,7 +249,8 @@ def readPhase1TestCameras(test_poses_file, test_images_folder):
             image_name = row["image_name"]
             image_path = os.path.join(test_images_folder, image_name)
             if not os.path.exists(image_path):
-                print(f"\nWarning: test image file not found at '{image_path}'")
+                print(f"\nWarning: test image file not found at '{image_path}', skipping")
+                continue
 
             qvec = np.array([float(row["qw"]), float(row["qx"]), float(row["qy"]), float(row["qz"])])
             # Phase 1 test_poses.csv stores the same COLMAP-style extrinsics as images.bin:
